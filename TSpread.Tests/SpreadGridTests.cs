@@ -42,7 +42,113 @@ namespace TSpread.Tests
             RunCase(results, "描画：左上コーナーで行・列ヘッダーをマークする", MarkHeadersFromCorner);
             RunCase(results, "描画：スクロール時も結合セルに内側の罫線を描かない", PaintScrolledMerge);
             RunCase(results, "アウトライン：入れ子の開閉状態を保持する", ToggleNestedOutlines);
+            RunCase(results, "アウトライン：階層を一括切り替えする", ShowOutlineLevels);
+            RunCase(results, "アウトライン：バインド済み行を開閉する", ToggleBoundOutlines);
+            RunCase(results, "アウトライン：バインド元のキーから階層を作る", GroupBoundOutlinesByKeys);
             return results;
+        }
+
+        private static void GroupBoundOutlinesByKeys(SpreadGrid _)
+        {
+            using (var table = new System.Data.DataTable())
+            using (var source = new BindingSource())
+            using (var grid = new SpreadGrid { AllowUserToAddRows = false, BindingContext = new BindingContext() })
+            {
+                table.Columns.Add("Id", typeof(int));
+                table.Columns.Add("Category");
+                table.Columns.Add("Subcategory");
+                table.Rows.Add(0, "A", DBNull.Value);
+                table.Rows.Add(1, "A", "X");
+                table.Rows.Add(2, "A", "X");
+                table.Rows.Add(3, "B", DBNull.Value);
+                table.Rows.Add(4, "B", DBNull.Value);
+                grid.SetRowOutlineKeys("Category", "Subcategory");
+                source.DataSource = table;
+                grid.DataSource = source;
+
+                grid.ShowRowOutlineLevel(2);
+                Equal(true, grid.Rows[1].Visible);
+                Equal(false, grid.Rows[2].Visible);
+                Equal(true, grid.Rows[4].Visible);
+
+                source.Sort = "Category DESC, Id ASC";
+                Equal(3, grid[0, 0].Value);
+                grid.ShowRowOutlineLevel(1);
+                Equal(true, grid.Rows[0].Visible);
+                Equal(false, grid.Rows[1].Visible);
+                Equal(true, grid.Rows[2].Visible);
+                Equal(false, grid.Rows[4].Visible);
+                Equal(5, source.Count);
+
+                grid.SetRowOutlineKeys();
+                Equal(true, grid.Rows[4].Visible);
+            }
+        }
+
+        private static void ToggleBoundOutlines(SpreadGrid _)
+        {
+            using (var table = new System.Data.DataTable())
+            using (var source = new BindingSource())
+            using (var grid = new SpreadGrid { AllowUserToAddRows = false, BindingContext = new BindingContext() })
+            {
+                table.Columns.Add("Id", typeof(int));
+                for (int i = 0; i < 5; i++)
+                    table.Rows.Add(i);
+                source.DataSource = table;
+                grid.DataSource = source;
+                grid.AddRowOutline(0, 4);
+                grid.AddRowOutline(1, 2);
+                source.Position = 2;
+                grid.CurrentCell = grid[0, 2];
+
+                grid.ShowRowOutlineLevel(1);
+                Equal(0, source.Position);
+                Equal(false, grid.Rows[2].Visible);
+                Equal(true, grid.Rows[4].Visible);
+                Equal(5, source.Count);
+                Equal(5, table.Rows.Count);
+
+                grid.ShowRowOutlineLevel(2);
+                Equal(true, grid.Rows[1].Visible);
+                Equal(false, grid.Rows[2].Visible);
+                grid.SetRowOutlineCollapsed(1, false);
+                Equal(true, grid.Rows[2].Visible);
+
+                grid.ShowRowOutlineLevel(1);
+                source.Sort = "Id DESC";
+                Equal(4, grid[0, 0].Value);
+                for (int i = 0; i < grid.Rows.Count; i++)
+                    Equal(true, grid.Rows[i].Visible);
+            }
+        }
+
+        private static void ShowOutlineLevels(SpreadGrid _)
+        {
+            using (var grid = new SpreadGrid { AllowUserToAddRows = false })
+            {
+                grid.Columns.Add("Item", "Item");
+                grid.Rows.Add(6);
+                grid.Rows[5].Visible = false;
+                grid.AddRowOutline(0, 4);
+                grid.AddRowOutline(1, 2);
+                grid.CurrentCell = grid[0, 2];
+
+                grid.ShowRowOutlineLevel(1);
+                Equal(new Point(0, 0), grid.CurrentCellAddress);
+                Equal(true, grid.Rows[0].Visible);
+                Equal(false, grid.Rows[1].Visible);
+                Equal(false, grid.Rows[3].Visible);
+                Equal(true, grid.Rows[4].Visible);
+
+                grid.ShowRowOutlineLevel(2);
+                Equal(true, grid.Rows[1].Visible);
+                Equal(false, grid.Rows[2].Visible);
+                Equal(true, grid.Rows[3].Visible);
+
+                grid.ShowRowOutlineLevel(3);
+                Equal(true, grid.Rows[2].Visible);
+                Equal(false, grid.Rows[5].Visible);
+            }
         }
 
         private static void ToggleNestedOutlines(SpreadGrid _)

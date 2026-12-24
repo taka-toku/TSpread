@@ -10,7 +10,7 @@ namespace TSpread.Tests
     {
         private readonly SpreadGrid visibleColumnsSheet = new SpreadGrid();
         private readonly SpreadGrid allColumnsSheet = new SpreadGrid { IncludeHiddenColumnsInClipboard = true };
-        private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
+        private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, DrawMode = TabDrawMode.OwnerDrawFixed };
         private readonly CheckBox showHiddenColumn = new CheckBox { Text = "内部コードを表示（結果確認用）", AutoSize = true };
         private readonly SpreadGrid typedGrid = new SpreadGrid { Dock = DockStyle.Fill };
         private readonly ComboBox sampleRange = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -35,7 +35,12 @@ namespace TSpread.Tests
             tabs.TabPages.Add(layoutPage);
             AddOutlineTab();
             showHiddenColumn.CheckedChanged += (sender, args) => UpdateColumnVisibility();
-            tabs.SelectedIndexChanged += (sender, args) => UpdateInstructions();
+            tabs.DrawItem += DrawTestTab;
+            tabs.SelectedIndexChanged += (sender, args) =>
+            {
+                tabs.Invalidate();
+                UpdateInstructions();
+            };
 
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
             toolbar.Controls.Add(CreateButton("データを初期化", ResetData));
@@ -54,6 +59,31 @@ namespace TSpread.Tests
             layout.Controls.Add(tabs, 0, 2);
             layout.Controls.Add(results, 0, 3);
             Controls.Add(layout);
+        }
+
+        private void DrawTestTab(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= tabs.TabCount)
+                return;
+
+            bool active = e.Index == tabs.SelectedIndex;
+            bool highContrast = SystemInformation.HighContrast;
+            Color background = active
+                ? (highContrast ? SystemColors.Highlight : Color.FromArgb(37, 79, 128))
+                : (highContrast ? SystemColors.Control : Color.FromArgb(211, 216, 224));
+            Color foreground = active
+                ? (highContrast ? SystemColors.HighlightText : Color.White)
+                : SystemColors.ControlText;
+
+            using (var brush = new SolidBrush(background))
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            ControlPaint.DrawBorder(e.Graphics, e.Bounds, SystemColors.ControlDark, ButtonBorderStyle.Solid);
+            TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, tabs.Font,
+                Rectangle.Inflate(e.Bounds, -3, 0), foreground,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (active && (e.State & DrawItemState.Focus) != 0)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(e.Bounds, -2, -2), foreground, background);
         }
 
         protected override void OnLoad(EventArgs e)
@@ -152,23 +182,32 @@ namespace TSpread.Tests
                 Dock = DockStyle.Fill,
                 AllowUserToAddRows = false,
                 RowHeadersWidth = 70,
+                HeaderNotation = SpreadHeaderNotation.Numeric,
+                BindingContext = new BindingContext(),
+                AutoGenerateColumns = false,
                 ReadOnly = true
             };
-            grid.Columns.Add("Item", "分類・品目");
-            grid.Columns[0].Width = 220;
-            grid.Columns.Add("Quantity", "数量");
-            grid.Rows.Add("飲料 合計", 40);
-            grid.Rows.Add("　コーヒー 小計", 30);
-            grid.Rows.Add("　　豆", 12);
-            grid.Rows.Add("　　粉", 18);
-            grid.Rows.Add("　紅茶", 10);
-            grid.Rows.Add("食品 合計", 15);
-            grid.Rows.Add("　クッキー", 15);
-            grid.AddRowOutline(0, 5);
-            grid.AddRowOutline(1, 3);
-            grid.AddRowOutline(5, 2);
+            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "Item", HeaderText = "分類・品目", Width = 220 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "Quantity", HeaderText = "数量" });
+
+            var data = new DataTable();
+            data.Columns.Add("Item");
+            data.Columns.Add("Quantity", typeof(int));
+            data.Columns.Add("Category");
+            data.Columns.Add("Subcategory");
+            data.Rows.Add("飲料 合計", 40, "飲料", null);
+            data.Rows.Add("　コーヒー 小計", 30, "飲料", "コーヒー");
+            data.Rows.Add("　　豆", 12, "飲料", "コーヒー");
+            data.Rows.Add("　　粉", 18, "飲料", "コーヒー");
+            data.Rows.Add("　紅茶", 10, "飲料", null);
+            data.Rows.Add("食品 合計", 15, "食品", null);
+            data.Rows.Add("　クッキー", 15, "食品", null);
+            grid.Disposed += (sender, args) => data.Dispose();
+            grid.SetRowOutlineKeys("Category", "Subcategory");
+            grid.DataSource = data;
 
             page.Controls.Add(grid);
+            page.Controls.Add(new SpreadRowOutlineBar(grid));
             tabs.TabPages.Add(page);
         }
 
@@ -244,7 +283,7 @@ namespace TSpread.Tests
             if (tabs.SelectedTab == outlinePage)
             {
                 showHiddenColumn.Enabled = false;
-                instructions.Text = "行ヘッダーの［＋／?］で明細を開閉します。飲料の中にコーヒーの小グループがあります。";
+                instructions.Text = "DataTable にバインドしたサンプルです。［1／2／3］で表示階層を一括変更し、［＋／?］で個別に開閉します。";
                 return;
             }
             if (tabs.SelectedTab == layoutPage)

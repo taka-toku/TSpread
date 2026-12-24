@@ -284,9 +284,6 @@ namespace TSpread
                  (e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Selected));
             var headerLabel = GetHeaderLabel(e.ColumnIndex, e.RowIndex);
             bool merged = PaintMergedCell(e, uniformCornerColor);
-            RowOutline outline = null;
-            if (isRowHeader)
-                rowOutlines.TryGetValue(e.RowIndex, out outline);
             bool drawColumnLine = columnMarker || (highContrast && (selectedColumnHeader || paneRowSelection));
             bool drawRowLine = rowMarker || (highContrast && (selectedRowHeader || paneColumnSelection));
             if (!isRowHeader && !merged && !uniformCornerColor && !overlay && !drawColumnLine && !drawRowLine && !cellMarker && headerLabel == null)
@@ -339,9 +336,6 @@ namespace TSpread
                     }
                 }
             }
-
-            if (outline != null)
-                PaintRowOutlineButton(e, outline);
 
             e.Handled = true;
         }
@@ -534,9 +528,6 @@ namespace TSpread
         {
             if (e.Button == MouseButtons.Left)
             {
-                if (TryToggleRowOutline(e.Location))
-                    return;
-
                 var hit = HitTest(e.X, e.Y);
                 if (hit.Type == DataGridViewHitTestType.ColumnHeader)
                 {
